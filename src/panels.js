@@ -31,47 +31,63 @@ const press = (button, on) => button.setAttribute('aria-pressed', String(on))
 const interLoaded = () => document.fonts.load('16px "Hacker News Refresh Inter"').then(faces => faces.length > 0 && faces.every(f => f.status === 'loaded'), () => false)
 
 // Text size / line spacing / page width: a slider with its value and -/+ buttons for exact steps.
-function stepper(key, label, [min, max, step], format) {
-  const input = h('input', { type: 'range', min, max, step, ariaLabel: label })
+function stepper(key, label, [min, max, step], format, canWrite) {
+  let current = DEFAULTS[key]
+  const input = h('input', { type: 'range', min, max, step, value: current, autocomplete: 'off', ariaLabel: label })
   const out = h('output', {})
   const set = value => save({ [key]: Math.min(max, Math.max(min, Math.round(value * 100) / 100)) })
   const button = (text, name, dir) => {
     const b = h('button', { type: 'button', className: 'hn-stepbtn', ariaLabel: `${name} ${label.toLowerCase()}` }, text)
-    b.addEventListener('click', () => set(Number(input.value) + dir * step))
+    b.addEventListener('click', () => { if (canWrite()) set(current + dir * step) })
     return b
   }
-  input.addEventListener('input', () => { out.textContent = format(input.value); set(Number(input.value)) })
+  input.addEventListener('input', () => {
+    if (!canWrite()) return
+    out.textContent = format(input.value)
+    set(Number(input.value))
+  })
   const row = h('div', { className: 'hn-step' }, h('span', { className: 'hn-step-label' }, label), button('-', 'Decrease', -1), out, button('+', 'Increase', 1), input)
-  return { row, sync: s => { if (document.activeElement !== input) input.value = s[key]; out.textContent = format(s[key]) } }
+  return {
+    row,
+    sync: s => {
+      current = s[key]
+      if (document.activeElement !== input) input.value = s[key]
+      out.textContent = format(s[key])
+    },
+  }
 }
 
-function toggle([key, label, description]) {
-  const input = h('input', { type: 'checkbox', role: 'switch', ariaLabel: label })
-  input.addEventListener('change', () => save({ [key]: input.checked }))
+function toggle([key, label, description], canWrite) {
+  const input = h('input', { type: 'checkbox', role: 'switch', checked: !!DEFAULTS[key], autocomplete: 'off', ariaLabel: label })
+  input.addEventListener('change', () => { if (canWrite()) save({ [key]: input.checked }) })
   const row = h('label', { className: 'hn-switch' }, h('span', { className: 'hn-switch-text' }, h('strong', {}, label), h('small', {}, description)), input)
   return { row, sync: s => { input.checked = !!s[key] } }
 }
 
-function colourSection() {
+function colourSection(canWrite) {
   const tiles = THEMES.map(([key, label]) => {
     const b = h('button', { type: 'button', className: 'hn-tile', ariaLabel: `${label} theme`, title: `${label} theme` }, h('span', { className: 'hn-tile-sample' }, 'Aa'), h('span', { className: 'hn-tile-name' }, label))
     b.dataset.theme = key // the tile redraws itself with that theme's own colours (see the theme rules in content.css)
-    b.addEventListener('click', () => save({ theme: key }))
+    b.addEventListener('click', () => { if (canWrite()) save({ theme: key }) })
     return { key, b }
   })
-  const auto = toggle(COLOUR_SWITCH)
+  const auto = toggle(COLOUR_SWITCH, canWrite)
   const el = section('Colour', h('div', { className: 'hn-tiles' }, ...tiles.map(t => t.b)), auto.row)
   return { el, sync: s => { tiles.forEach(t => press(t.b, s.theme === t.key)); auto.sync(s) } }
 }
 
-function textSection() {
+function textSection(canWrite) {
   const fonts = FONTS.map(([key, label]) => {
     const b = h('button', { type: 'button', className: `hn-font-${key}` }, label)
-    b.addEventListener('click', () => save({ font: key }))
+    b.addEventListener('click', () => { if (canWrite()) save({ font: key }) })
     return { key, b }
   })
   const warn = h('p', { className: 'hn-warn', role: 'status', hidden: true }, "Inter couldn't load, so your system font is showing. Reload the extension (about:debugging) or restart Firefox.")
-  const steppers = [stepper('size', 'Text size', LIMITS.size, v => `${v}px`), stepper('line', 'Line spacing', LIMITS.line, v => Number(v).toFixed(1)), stepper('width', 'Page width', LIMITS.width, v => `${v}px`)]
+  const steppers = [
+    stepper('size', 'Text size', LIMITS.size, v => `${v}px`, canWrite),
+    stepper('line', 'Line spacing', LIMITS.line, v => Number(v).toFixed(1), canWrite),
+    stepper('width', 'Page width', LIMITS.width, v => `${v}px`, canWrite),
+  ]
   const el = section('Text', h('div', { className: 'hn-seg', role: 'group', ariaLabel: 'Typeface' }, ...fonts.map(f => f.b)), warn, ...steppers.map(s => s.row))
   return {
     el,
@@ -84,8 +100,8 @@ function textSection() {
   }
 }
 
-function switchSection(title, defs) {
-  const rows = defs.map(toggle)
+function switchSection(title, defs, canWrite) {
+  const rows = defs.map(def => toggle(def, canWrite))
   return { el: section(title, ...rows.map(r => r.row)), sync: s => rows.forEach(r => r.sync(s)) }
 }
 
@@ -103,13 +119,17 @@ function aboutSection() {
 }
 
 function settingsPanel() {
-  const parts = [colourSection(), textSection(), switchSection('Page', PAGE_SWITCHES), switchSection('Reading', READING_SWITCHES), aboutSection()]
+  let synced = false
+  let panel
+  const canWrite = () => !panel.hidden && synced
+  const parts = [colourSection(canWrite), textSection(canWrite), switchSection('Page', PAGE_SWITCHES, canWrite), switchSection('Reading', READING_SWITCHES, canWrite), aboutSection()]
   const closeButton = iconButton('Close settings', 'close')
-  const panel = h('aside', { className: 'hn-drawer', role: 'dialog', ariaLabel: 'Settings' },
+  panel = h('aside', { className: 'hn-drawer', role: 'dialog', ariaLabel: 'Settings' },
     h('div', { className: 'hn-drawer-head' }, h('h2', {}, 'Settings'), closeButton),
     h('div', { className: 'hn-drawer-body' }, ...parts.map(p => p.el)))
-  const refresh = () => browser.storage.local.get(DEFAULTS).then(s => parts.forEach(p => p.sync(s)))
-  browser.storage.onChanged.addListener(changes => { if (!panel.hidden && settingsChanged(changes)) refresh() })
+  const refresh = () => browser.storage.local.get(DEFAULTS).then(s => { parts.forEach(p => p.sync(s)); synced = true })
+  browser.storage.onChanged.addListener(changes => { if (settingsChanged(changes)) refresh() })
+  refresh()
   return { panel, refresh, closeButton }
 }
 

@@ -128,6 +128,33 @@ test.describe('settings drawer (Aa)', () => {
     await expect(page.locator('.hn-header')).toBeHidden()
     await expect(page.locator('.pagetop').first()).toBeVisible()
   })
+
+  test('range inputs start at defaults and hidden drawer controls do not write storage', async ({ page }) => {
+    await boot(page, '/news')
+    const values = await page.locator('.hn-drawer input[type="range"]').evaluateAll(els => els.map(e => e.value))
+    expect(values).toEqual(['16', '1.4', '1060'])
+    await page.evaluate(() => {
+      const range = document.querySelector('.hn-drawer input[type="range"]')
+      range.value = '22'
+      range.dispatchEvent(new Event('input', { bubbles: true }))
+      const toggle = document.querySelector('.hn-drawer input[type="checkbox"]')
+      toggle.checked = !toggle.checked
+      toggle.dispatchEvent(new Event('change', { bubbles: true }))
+      document.querySelector('.hn-drawer .hn-stepbtn').click()
+    })
+    await page.waitForTimeout(100)
+    expect(await page.evaluate(() => [__store.size, __store.autoDark])).toEqual([undefined, undefined])
+  })
+
+  test('narrow Page width (600px) shrinks #hnmain below HN min-width and keeps tabs aligned', async ({ page }) => {
+    await boot(page, '/news', { settings: { width: 600 } })
+    const [col, tab] = await Promise.all([
+      page.locator('#hnmain').boundingBox(),
+      page.locator('.hn-tab').first().boundingBox(),
+    ])
+    expect(Math.round(col.width)).toBe(600)
+    expect(Math.abs(tab.x - col.x)).toBeLessThanOrEqual(2)
+  })
 })
 
 test.describe('view bar under the heading', () => {

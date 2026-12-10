@@ -9,7 +9,7 @@
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --size: 16px;
   --line: 1.4;
-  --width: 1000px;
+  --width: 1060px;
 }
 
 /* Themes: content.js sets data-hn-theme / data-hn-font on <html>; light is the :root default. */
@@ -47,7 +47,7 @@ body { background: var(--bg); color: var(--text); font: var(--size)/var(--line) 
 
 /* Frame: flat page, full-width header, content column on the left. */
 body > center { text-align: left; } /* HN wraps the page in <center>, which also centres the table */
-#hnmain { width: min(calc(100% - 96px), var(--width)) !important; margin: 0 auto 48px; background: transparent; border: 0; }
+#hnmain { width: min(calc(100% - 96px), var(--width)) !important; min-width: 0; margin: 0 auto 48px; background: transparent; border: 0; }
 #hnmain > tbody > tr:first-child { display: none; } /* HN's own header (account details are read from it) */
 /* HN has no doctype, so browsers are in quirks mode and reset font size and line height on every <table>, the root #hnmain included. */
 #hnmain, #hnmain table, #hnmain td, .comment, .commtext, .title, .titleline, .subtext, .subline { font: inherit; color: inherit; }

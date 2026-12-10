@@ -6,6 +6,7 @@ const [content] = manifest.content_scripts
 
 // HN's own markup and the style rules that fought the redesign (a:link colours, quirks mode: no doctype).
 const HN_CSS = `body,td{font-family:Verdana;font-size:10pt;color:#828282}
+#hnmain{min-width:796px}
 a:link{color:#000;text-decoration:none} a:visited{color:#828282;text-decoration:none}
 .c00,.c00 a:link{color:#000} .title{color:#828282}`
 
